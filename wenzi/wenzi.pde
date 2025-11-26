@@ -21,6 +21,12 @@ HashMap<String, PGraphics> textCache;
 float depthProximity = 0.0; // 0.0 = 远离，1.0 = 靠近
 float targetProximity = 0.0;
 
+// 可调参数 (独立按键控制)
+float flowSpeedMultiplier = 1.0;  // 流动速度倍数 (X加速)
+float targetFlowSpeed = 1.0;
+float jitterMultiplier = 1.0;      // 抖动强度倍数 (Z加速)
+float targetJitter = 1.0;
+
 String[] slogans = {
   "SALE", "LIMITED TIME", "Breaking News", "MUST WATCH",
   "RECOMMENDED FOR YOU", "Hot Now", "New Post", "Live",
@@ -127,12 +133,24 @@ void draw() {
   fill(245, 245, 245, 220);
   rect(0, 0, width, height);
   
-  // 更新 depth proximity (按空格=靠近)
-  targetProximity = keyPressed && key == ' ' ? 1.0 : 0.0;
+  // 更新各个独立控制参数
+  // 空格 = 靠近
+  boolean spacePressed = keyPressed && key == ' ';
+  targetProximity = spacePressed ? 1.0 : 0.0;
   depthProximity = lerp(depthProximity, targetProximity, 0.08);
   
+  // X = 加速流动
+  boolean xPressed = keyPressed && (key == 'x' || key == 'X');
+  targetFlowSpeed = xPressed ? 3.0 : 1.0;
+  flowSpeedMultiplier = lerp(flowSpeedMultiplier, targetFlowSpeed, 0.08);
+  
+  // Z = 增强抖动
+  boolean zPressed = keyPressed && (key == 'z' || key == 'Z');
+  targetJitter = zPressed ? 3.0 : 1.0;
+  jitterMultiplier = lerp(jitterMultiplier, targetJitter, 0.08);
+  
   // 靠近时呼吸更快更不安
-  float breathSpeed = lerp(0.03, 0.08, depthProximity);
+  float breathSpeed = lerp(0.03, 0.08, depthProximity) * flowSpeedMultiplier;
   float breathIntensity = lerp(0.2, 0.5, depthProximity);
   globalPulse = 0.5 + 0.5 * sin(frameCount * breathSpeed) + breathIntensity * sin(frameCount * breathSpeed * 2.3);
   
@@ -140,7 +158,7 @@ void draw() {
   float handActive = mousePressed ? 1.0 : 0.0;
   
   // 风场速度随靠近而加快
-  float windSpeed = lerp(0.0012, 0.003, depthProximity);
+  float windSpeed = lerp(0.0012, 0.003, depthProximity) * flowSpeedMultiplier;
   noiseOffsetX += windSpeed;
   noiseOffsetY += windSpeed * 1.25;
   
@@ -163,14 +181,20 @@ void draw() {
     p.display();
   }
   
-  // FPS 显示 + Depth 指示
+  // FPS 显示 + 控制说明
   fill(0, 120);
   textSize(16);
   textAlign(LEFT, TOP);
-  String depthStatus = depthProximity > 0.5 ? "CLOSE (靠近)" : "FAR (远离)";
+  
+  // 状态指示
+  String proximityStatus = depthProximity > 0.5 ? "●" : "○";
+  String flowStatus = flowSpeedMultiplier > 1.5 ? "●" : "○";
+  String jitterStatus = jitterMultiplier > 1.5 ? "●" : "○";
+  
   text("FPS: " + nf(frameRate, 1, 1) + " | Particles: " + MAX_PARTICLES + 
-       "\nDepth: " + nf(depthProximity, 1, 2) + " - " + depthStatus +
-       "\n[SPACE] 模拟靠近", 12, 10);
+       "\n" + proximityStatus + " [SPACE] 靠近 → " + nf(depthProximity, 1, 2) +
+       "\n" + flowStatus + " [X] 加速流动 → " + nf(flowSpeedMultiplier, 1, 2) + "x" +
+       "\n" + jitterStatus + " [Z] 增强抖动 → " + nf(jitterMultiplier, 1, 2) + "x", 12, 10);
   textAlign(CENTER, CENTER);
 }
 
@@ -219,14 +243,14 @@ class TextParticle {
     float angle = noise(nx, ny) * TWO_PI * 2.0;
     
     PVector flow = new PVector(cos(angle), sin(angle));
-    // 靠近时波动更强
-    float jitterAmt = lerp(0.3, 0.6, depthProximity);
-    float speed = 0.5 + globalPulse * 0.8 + random(-jitterAmt, jitterAmt);
+    // 靠近时波动更强，受全局倍数影响
+    float jitterAmt = lerp(0.3, 0.6, depthProximity) * jitterMultiplier;
+    float speed = (0.5 + globalPulse * 0.8 + random(-jitterAmt, jitterAmt)) * flowSpeedMultiplier;
     flow.mult(speed);
     applyForce(flow);
     
-  //  // 额外的随机抖动力 (靠近时更强)
-    float jitterForce = lerp(0.4, 0.8, depthProximity);
+    // 额外的随机抖动力 (靠近时更强，受全局倍数影响)
+    float jitterForce = lerp(0.4, 0.8, depthProximity) * jitterMultiplier;
     PVector jitter = new PVector(random(-jitterForce, jitterForce), random(-jitterForce, jitterForce));
     applyForce(jitter);
   }
@@ -293,9 +317,9 @@ class TextParticle {
     cachedAlpha = map(depthNorm, 0.6, 1.5, 80, 220);
     cachedSize = baseSize * depthNorm;
     
-    // 靠近时抖动更剧烈
-    float jitterSpeed = lerp(0.12, 0.25, depthProximity);
-    float jitterAmp = lerp(8.0, 15.0, depthProximity);
+    // 靠近时抖动更剧烈，受全局倍数影响
+    float jitterSpeed = lerp(0.12, 0.25, depthProximity) * flowSpeedMultiplier;
+    float jitterAmp = lerp(8.0, 15.0, depthProximity) * jitterMultiplier;
     float jitterAngle = radians(
       sin((frameCount + id * 13) * jitterSpeed) * jitterAmp + 
       cos((frameCount + id * 7) * jitterSpeed * 1.5) * jitterAmp * 0.6
