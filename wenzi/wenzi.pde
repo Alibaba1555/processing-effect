@@ -225,8 +225,8 @@ class TextParticle {
     flow.mult(speed);
     applyForce(flow);
     
-    // 额外的随机抖动力 (靠近时更强)
-    float jitterForce = lerp(0.4, 0.6, depthProximity);
+  //  // 额外的随机抖动力 (靠近时更强)
+    float jitterForce = lerp(0.4, 0.8, depthProximity);
     PVector jitter = new PVector(random(-jitterForce, jitterForce), random(-jitterForce, jitterForce));
     applyForce(jitter);
   }
